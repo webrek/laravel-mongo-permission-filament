@@ -35,6 +35,12 @@ abstract class ScopedAccessResource extends Resource
             throw new AuthorizationException('The record is outside the active permission scope.');
         }
 
-        return parent::authorize($action, $record);
+        // Filament converts a denied authorization exception into a Response.
+        // Writers also call this method outside the page's canCreate/canEdit
+        // checks, so make that denial effective before any validation or write.
+        $response = parent::authorize($action, $record);
+        $response?->authorize();
+
+        return $response;
     }
 }

@@ -3,6 +3,7 @@
 namespace Webrek\MongoPermissionFilament\Tests\Unit;
 
 use Illuminate\Auth\GenericUser;
+use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Gate;
 use Orchestra\Testbench\TestCase;
@@ -11,6 +12,8 @@ use Webrek\MongoPermission\PermissionRegistrar;
 use Webrek\MongoPermissionFilament\Resources\PermissionResource;
 use Webrek\MongoPermissionFilament\Resources\RoleResource;
 use Webrek\MongoPermissionFilament\Support\AccessScope;
+use Webrek\MongoPermissionFilament\Support\PermissionWriter;
+use Webrek\MongoPermissionFilament\Support\RoleAccessWriter;
 
 class PolicyBoundaryTest extends TestCase
 {
@@ -48,6 +51,54 @@ class PolicyBoundaryTest extends TestCase
         $this->assertFalse(RoleResource::canEdit($foreign));
         app(PermissionRegistrar::class)->setTeamId(null);
         $this->assertFalse(RoleResource::canCreate());
+    }
+
+    public function test_direct_writers_enforce_denied_authorization_before_any_database_access(): void
+    {
+        $this->actingAs(new GenericUser(['id' => 1]));
+        foreach ([new RoleAccessWriter, new PermissionWriter] as $writer) {
+            try {
+                $writer->save(null, ['name' => 'unauthorized']);
+                $this->fail('A denied Gate response must stop a direct writer.');
+            } catch (AuthorizationException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        Gate::define('create', fn () => false);
+        $this->expectException(AuthorizationException::class);
+        RoleResource::authorize('create');
+    }
+
+    public function test_direct_permission_update_enforces_denied_authorization(): void
+    {
+        $this->actingAs(new GenericUser(['id' => 1]));
+        $record = new class(['guard_name' => 'web', 'team_id' => 'a']) extends Model {
+            protected $guarded = [];
+        };
+        $this->assertFalse(PermissionResource::canEdit($record));
+        $this->expectException(AuthorizationException::class);
+        (new PermissionWriter)->save($record, ['name' => 'unauthorized']);
+    }
+
+    public function test_direct_role_update_enforces_denied_authorization(): void
+    {
+        $this->actingAs(new GenericUser(['id' => 1]));
+        $record = new class extends Role {
+            // Model fixture only: reaching a database operation would fail this
+            // unit test because no MongoDB connection is configured.
+            public function __construct()
+            {
+                $this->attributes = ['guard_name' => 'web', 'team_id' => 'a'];
+            }
+
+            public function getAttribute($key)
+            {
+                return $this->attributes[$key] ?? null;
+            }
+        };
+        $this->assertFalse(RoleResource::canEdit($record));
+        $this->expectException(AuthorizationException::class);
+        (new RoleAccessWriter)->save($record, ['name' => 'unauthorized']);
     }
 
     public function test_assignments_require_explicit_policy_and_global_selection_opt_in(): void
