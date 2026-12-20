@@ -20,7 +20,7 @@
     "require": {
         "php": "^8.2",
         "filament/filament": "^3.0",
-        "webrek/laravel-mongo-permission": "^1.5"
+        "webrek/laravel-mongo-permission": "^2.1"
     },
     "require-dev": {
         "orchestra/testbench": "^10.0 || ^11.0",

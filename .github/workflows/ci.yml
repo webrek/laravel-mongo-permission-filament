@@ -4,6 +4,20 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      core_ref:
+        description: 'Optional core commit for coordinated pre-release testing'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  # Coordinated release: publish core 2.1 before merging/releasing bridge 2.0.
+  # PRs exercise this reviewed core revision; main resolves published packages.
+  PREVIEW_CORE_REF: a49ed0ddd78b16897ac2a198e0754df9c5445c86
 
 jobs:
   test:
@@ -12,13 +26,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php: ['8.2', '8.3', '8.4', '8.5']
+        php: ['8.2', '8.3', '8.4', '8.5', '8.6']
         laravel: ['12.*', '13.*']
         exclude:
           - php: '8.2'
             laravel: '13.*'
-          - php: '8.3'
-            laravel: '13.*'
+          - php: '8.6'
+            laravel: '12.*'
 
     services:
       mongo:
@@ -38,18 +52,38 @@ jobs:
 
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Check out the coordinated core revision for PR validation
+        if: github.event_name == 'pull_request' || inputs.core_ref != ''
+        uses: actions/checkout@v5
+        with:
+          repository: webrek/laravel-mongo-permission
+          ref: ${{ inputs.core_ref || env.PREVIEW_CORE_REF }}
+          path: .ci-core
+          persist-credentials: false
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          extensions: mongodb, intl
+          extensions: mongodb, intl, zip
           coverage: none
+
+      - name: Configure the preview dependency only in this CI checkout
+        if: github.event_name == 'pull_request' || inputs.core_ref != ''
+        run: >-
+          composer config repositories.review-core
+          '{"type":"path","url":".ci-core","options":{"symlink":false,"versions":{"webrek/laravel-mongo-permission":"2.1.0"}}}'
 
       - name: Install Composer dependencies
         run: |
-          composer require "laravel/framework:${{ matrix.laravel }}" --no-update --no-interaction
-          composer update --prefer-stable --prefer-dist --no-interaction --no-progress
+          composer require "laravel/framework:${{ matrix.laravel }}" --no-update --no-plugins --no-scripts --no-interaction
+          composer update --no-plugins --no-scripts --prefer-stable --prefer-dist --no-interaction --no-progress
+
+      - name: Audit the resolved dependencies
+        run: composer audit --locked --no-plugins --no-scripts --no-interaction
 
       - name: Run tests
         run: vendor/bin/phpunit
@@ -59,16 +93,33 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Check out the coordinated core revision for PR validation
+        if: github.event_name == 'pull_request' || inputs.core_ref != ''
+        uses: actions/checkout@v5
+        with:
+          repository: webrek/laravel-mongo-permission
+          ref: ${{ inputs.core_ref || env.PREVIEW_CORE_REF }}
+          path: .ci-core
+          persist-credentials: false
 
       - name: Setup PHP
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: mongodb, intl
+          extensions: mongodb, intl, zip
           coverage: none
 
+      - name: Configure the preview dependency only in this CI checkout
+        if: github.event_name == 'pull_request' || inputs.core_ref != ''
+        run: >-
+          composer config repositories.review-core
+          '{"type":"path","url":".ci-core","options":{"symlink":false,"versions":{"webrek/laravel-mongo-permission":"2.1.0"}}}'
+
       - name: Install Composer dependencies
-        run: composer install --prefer-dist --no-interaction --no-progress
+        run: composer install --no-plugins --no-scripts --prefer-dist --no-interaction --no-progress
 
       - name: Run PHPStan
         run: vendor/bin/phpstan analyse --no-progress --memory-limit=1G

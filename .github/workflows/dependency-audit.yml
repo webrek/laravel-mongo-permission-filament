@@ -1,0 +1,28 @@
+name: Published dependency audit
+
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          extensions: mongodb, intl, zip
+          coverage: none
+      - name: Resolve published dependencies without installing code
+        # No preview path repository: this is also the distribution readiness gate.
+        run: composer update --no-install --no-plugins --no-scripts --prefer-stable --no-interaction --no-progress
+      - name: Audit the resolved lockfile
+        run: composer audit --locked --no-plugins --no-scripts --no-interaction --format=plain
