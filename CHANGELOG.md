@@ -8,6 +8,26 @@ project adheres to
 
 ## [Unreleased]
 
+### Changed
+- Prepare a major 2.0 release requiring core `^2.1`, while retaining Filament 3.
+- Require explicit Laravel Gate/policy authorization for resource operations;
+  an absent policy no longer grants administration access.
+- Scope queries, record actions, form options and submitted IDs to the active
+  permission team and panel guard. Derive guard/team on the server and reject
+  form overrides. Global management and selection require separate opt-ins.
+- Require the `assign` ability on every selected permission and parent role,
+  independently of the ability to create or update a role.
+- Save role names, permissions and parent roles through core `syncAccess()`;
+  reject invalid hierarchies before persisting any part of the edit.
+- Honor configured model subclasses and add an explicit configuration publish
+  tag. See [the upgrade guide](docs/upgrading-to-2.md) before updating a panel.
+
+### Added
+- Regression coverage for absent policies, cross-team records, forged or
+  unauthorized selections, immutable scope and cycle-safe edits.
+- MongoDB CI with a pinned core preview for coordinated PR validation, plus a
+  separate published-dependency audit. Publish core 2.1 before bridge 2.0.
+
 ## [1.1.0] - 2026-06-16
 
 ### Added

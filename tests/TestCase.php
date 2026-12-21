@@ -14,6 +14,9 @@ abstract class TestCase extends Orchestra
         parent::setUp();
 
         $this->flushMongo();
+        $this->app->make(\Webrek\MongoPermission\PermissionRegistrar::class)->setTeamId('team-a');
+        \Illuminate\Support\Facades\Gate::policy(\Webrek\MongoPermission\Models\Role::class, \Webrek\MongoPermissionFilament\Tests\Policies\AccessPolicy::class);
+        \Illuminate\Support\Facades\Gate::policy(\Webrek\MongoPermission\Models\Permission::class, \Webrek\MongoPermissionFilament\Tests\Policies\AccessPolicy::class);
         $this->actingAs(User::create(['name' => 'Admin']));
     }
 

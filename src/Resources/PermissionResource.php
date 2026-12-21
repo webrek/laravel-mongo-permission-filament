@@ -4,19 +4,30 @@ namespace Webrek\MongoPermissionFilament\Resources;
 
 use Filament\Forms;
 use Filament\Forms\Form;
-use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Webrek\MongoPermission\Models\Permission;
 use Webrek\MongoPermissionFilament\Resources\PermissionResource\Pages;
+use Webrek\MongoPermissionFilament\Support\AccessScope;
 
-class PermissionResource extends Resource
+class PermissionResource extends ScopedAccessResource
 {
     protected static ?string $model = Permission::class;
 
     protected static ?string $navigationIcon = 'heroicon-o-key';
 
     protected static ?string $navigationGroup = 'Access control';
+
+    /** @return class-string<Permission> */
+    public static function getModel(): string
+    {
+        $class = config('permission.models.permission', Permission::class);
+        if (! is_string($class) || ! is_a($class, Permission::class, true)) {
+            throw new \LogicException('The panel permission model must extend the core Permission model.');
+        }
+
+        return $class;
+    }
 
     public static function form(Form $form): Form
     {
@@ -26,12 +37,15 @@ class PermissionResource extends Resource
                 ->maxLength(120)
                 ->helperText('A name containing "*" is treated as a wildcard.'),
             Forms\Components\Select::make('guard_name')
-                ->options(fn () => collect(config('permission.guard_names', ['web']))->mapWithKeys(fn ($g) => [$g => $g]))
-                ->default(config('permission.default_guard', 'web'))
+                ->options(fn () => [AccessScope::guard() => AccessScope::guard()])
+                ->default(fn () => AccessScope::guard())
+                ->disabled()->dehydrated()
                 ->required(),
             Forms\Components\TextInput::make('team_id')
                 ->label('Team ID')
-                ->helperText('Leave blank for a global permission.')
+                ->default(fn () => AccessScope::team())
+                ->disabled()->dehydrated()
+                ->helperText('Managed by the current permission team.')
                 ->nullable(),
         ]);
     }
@@ -52,7 +66,7 @@ class PermissionResource extends Resource
             ->filters([
                 Tables\Filters\SelectFilter::make('guard_name')
                     ->label('Guard')
-                    ->options(fn () => collect(config('permission.guard_names', ['web']))->mapWithKeys(fn ($g) => [$g => $g])),
+                    ->options(fn () => [AccessScope::guard() => AccessScope::guard()]),
             ])
             ->actions([
                 Tables\Actions\EditAction::make(),

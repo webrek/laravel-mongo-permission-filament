@@ -4,19 +4,30 @@ namespace Webrek\MongoPermissionFilament\Resources;
 
 use Filament\Forms;
 use Filament\Forms\Form;
-use Filament\Resources\Resource;
 use Filament\Tables;
 use Filament\Tables\Table;
 use Webrek\MongoPermission\Models\Role;
 use Webrek\MongoPermissionFilament\Resources\RoleResource\Pages;
+use Webrek\MongoPermissionFilament\Support\AccessScope;
 
-class RoleResource extends Resource
+class RoleResource extends ScopedAccessResource
 {
     protected static ?string $model = Role::class;
 
     protected static ?string $navigationIcon = 'heroicon-o-user-group';
 
     protected static ?string $navigationGroup = 'Access control';
+
+    /** @return class-string<Role> */
+    public static function getModel(): string
+    {
+        $class = config('permission.models.role', Role::class);
+        if (! is_string($class) || ! is_a($class, Role::class, true)) {
+            throw new \LogicException('The panel role model must extend the core Role model.');
+        }
+
+        return $class;
+    }
 
     public static function form(Form $form): Form
     {
@@ -25,31 +36,27 @@ class RoleResource extends Resource
                 ->required()
                 ->maxLength(120),
             Forms\Components\Select::make('guard_name')
-                ->options(fn () => collect(config('permission.guard_names', ['web']))->mapWithKeys(fn ($g) => [$g => $g]))
-                ->default(config('permission.default_guard', 'web'))
+                ->options(fn () => [AccessScope::guard() => AccessScope::guard()])
+                ->default(fn () => AccessScope::guard())
+                ->disabled()->dehydrated()
                 ->required(),
             Forms\Components\TextInput::make('team_id')
                 ->label('Team ID')
-                ->helperText('Leave blank for a global role.')
+                ->default(fn () => AccessScope::team())
+                ->disabled()->dehydrated()
+                ->helperText('Managed by the current permission team.')
                 ->nullable(),
             Forms\Components\Select::make('permission_ids')
                 ->label('Permissions')
                 ->multiple()
-                ->options(fn () => \Webrek\MongoPermission\Models\Permission::query()
-                    ->orderBy('name')
-                    ->get()
-                    ->mapWithKeys(fn ($p) => [(string) $p->getKey() => $p->name])
-                    ->all())
+                ->default([])
+                ->options(fn () => AccessScope::options(PermissionResource::getModel()))
                 ->searchable(),
             Forms\Components\Select::make('parent_role_ids')
                 ->label('Inherits from')
                 ->multiple()
-                ->options(fn ($record) => Role::query()
-                    ->when($record, fn ($q) => $q->where('_id', '!=', $record->getKey()))
-                    ->orderBy('name')
-                    ->get()
-                    ->mapWithKeys(fn ($r) => [(string) $r->getKey() => $r->name])
-                    ->all())
+                ->default([])
+                ->options(fn ($record) => AccessScope::options(static::getModel(), $record))
                 ->helperText('Roles whose permissions this role transitively grants.')
                 ->searchable(),
         ]);
@@ -72,7 +79,7 @@ class RoleResource extends Resource
             ->filters([
                 Tables\Filters\SelectFilter::make('guard_name')
                     ->label('Guard')
-                    ->options(fn () => collect(config('permission.guard_names', ['web']))->mapWithKeys(fn ($g) => [$g => $g])),
+                    ->options(fn () => [AccessScope::guard() => AccessScope::guard()]),
             ])
             ->actions([
                 Tables\Actions\EditAction::make(),
