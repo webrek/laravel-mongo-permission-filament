@@ -14,11 +14,6 @@ on:
 permissions:
   contents: read
 
-env:
-  # Coordinated release: publish core 2.1 before merging/releasing bridge 2.0.
-  # PRs exercise this reviewed core revision; main resolves published packages.
-  PREVIEW_CORE_REF: a49ed0ddd78b16897ac2a198e0754df9c5445c86
-
 jobs:
   test:
     name: PHP ${{ matrix.php }} | Laravel ${{ matrix.laravel }}
@@ -55,12 +50,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check out the coordinated core revision for PR validation
-        if: github.event_name == 'pull_request' || inputs.core_ref != ''
+      - name: Check out an explicitly requested core preview
+        if: inputs.core_ref != ''
         uses: actions/checkout@v5
         with:
           repository: webrek/laravel-mongo-permission
-          ref: ${{ inputs.core_ref || env.PREVIEW_CORE_REF }}
+          ref: ${{ inputs.core_ref }}
           path: .ci-core
           persist-credentials: false
 
@@ -72,7 +67,7 @@ jobs:
           coverage: none
 
       - name: Configure the preview dependency only in this CI checkout
-        if: github.event_name == 'pull_request' || inputs.core_ref != ''
+        if: inputs.core_ref != ''
         run: >-
           composer config repositories.review-core
           '{"type":"path","url":".ci-core","options":{"symlink":false,"versions":{"webrek/laravel-mongo-permission":"2.1.0"}}}'
@@ -96,12 +91,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check out the coordinated core revision for PR validation
-        if: github.event_name == 'pull_request' || inputs.core_ref != ''
+      - name: Check out an explicitly requested core preview
+        if: inputs.core_ref != ''
         uses: actions/checkout@v5
         with:
           repository: webrek/laravel-mongo-permission
-          ref: ${{ inputs.core_ref || env.PREVIEW_CORE_REF }}
+          ref: ${{ inputs.core_ref }}
           path: .ci-core
           persist-credentials: false
 
@@ -113,7 +108,7 @@ jobs:
           coverage: none
 
       - name: Configure the preview dependency only in this CI checkout
-        if: github.event_name == 'pull_request' || inputs.core_ref != ''
+        if: inputs.core_ref != ''
         run: >-
           composer config repositories.review-core
           '{"type":"path","url":".ci-core","options":{"symlink":false,"versions":{"webrek/laravel-mongo-permission":"2.1.0"}}}'
